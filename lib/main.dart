@@ -11,6 +11,7 @@ import 'store.dart';
 import 'journey_monitor.dart';
 import 'trains.dart';
 import 'package:timezone/data/latest.dart' as tzdata;
+import 'package:flutter/services.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -30,10 +31,18 @@ class BikeSpotApp extends StatelessWidget {
           useMaterial3: true,
           colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFF184D3D)),
           scaffoldBackgroundColor: const Color(0xFFF6F5EF),
+          appBarTheme: const AppBarTheme(systemOverlayStyle: _statusBar),
         ),
         home: const CommutePages(),
       );
 }
+
+// The app always uses a light background, so the status bar needs dark icons.
+const _statusBar = SystemUiOverlayStyle(
+  statusBarColor: Colors.transparent,
+  statusBarIconBrightness: Brightness.dark, // Android
+  statusBarBrightness: Brightness.light, // iOS
+);
 
 class CommutePages extends StatefulWidget {
   const CommutePages({super.key});
@@ -64,7 +73,9 @@ class _CommutePagesState extends State<CommutePages> {
   @override
   void dispose() { _alerts?.cancel(); JourneyMonitor.instance.removeListener(_notificationOpened); _pages.dispose(); super.dispose(); }
   @override
-  Widget build(BuildContext context) => Scaffold(
+  Widget build(BuildContext context) => AnnotatedRegion<SystemUiOverlayStyle>(
+    value: _statusBar,
+    child: Scaffold(
     body: PageView(
       controller: _pages,
       onPageChanged: (index) => setState(() => _index = index),
@@ -79,7 +90,7 @@ class _CommutePagesState extends State<CommutePages> {
         NavigationDestination(icon: Icon(Icons.train_outlined), label: 'Trains'),
       ],
     ),
-  );
+  ));
 }
 class TrainsPage extends StatelessWidget {
   const TrainsPage({super.key});

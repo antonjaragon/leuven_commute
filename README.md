@@ -1,128 +1,110 @@
-# Journey alerts update (2.0)
+# Leuven Commute
 
-Start with [PUSH_SETUP.md](PUSH_SETUP.md) for the new push notifications, boarding confirmation and alternative connections. Server setup and a new app build are required. The original setup notes below describe the previous version.
+A small personal Flutter app for a daily **Gent-Dampoort ⇄ Leuven** train commute, with a bike-parking notebook for Leuven station.
 
-# Leuven Commute — parking + trains
+- **Bike** – remember where you parked (P1/P2/P3, column number, optional photo).
+- **Trains** – the next connections in the right direction, with delays, platform changes and transfers.
+- **Journey alerts** *(optional)* – follow a trip and get push notifications for delays, platform changes, cancellations and faster alternatives, even with the app closed.
 
-## Updating your existing app
-Copy `lib/`, `assets/`, `test/`, `tool/setup.py`, and `pubspec.yaml` from this
-project into your existing bike_spot project. Keep your existing android/ and ios/
-folders, signing settings, and application identifier. This keeps the installed
-app's parking data when you update it. The existing store.dart format is unchanged.
+Train data comes from the community [iRail API](https://docs.irail.be/), not from an official NMBS/SNCB feed.
 
-In the project folder run:
+---
 
-```sh
-python3 tool/setup.py
+## Getting started
+
+Requirements: current stable [Flutter](https://docs.flutter.dev/install) and Python 3.
+
+```bash
+git clone https://github.com/antonjaragon/leuven_commute.git
+cd leuven_commute
+python3 tool/setup.py      # dependencies, permissions, launcher icons
 flutter analyze
 flutter test
 flutter run
 ```
 
-Setup downloads dependencies, adds Android INTERNET permission to the main
-manifest, preserves iOS camera permission descriptions, and generates Android/iOS
-launcher icons from assets/app_icon.png. Stop and rebuild the app; hot reload does
-not change launcher icons. Launchers may take a little time to refresh their cache.
+`tool/setup.py` is safe to re-run. On a fresh checkout without `android/` or `ios/` it generates them first.
 
-For a new checkout, the same script generates the Android/iOS platform folders
-first. Requires Python 3 and current stable Flutter on PATH. See
-https://docs.flutter.dev/install for Flutter and platform toolchain installation.
-For iPhone, configure Xcode signing and run on a physical phone to test the camera.
+For iPhone, configure signing in Xcode and use a physical device to test the camera.
 
-## Two screens and following a journey
-The app always starts on Bike. Swipe left to Trains, or tap the bottom tabs.
-Swipe right to return. Parking drafts and the selected train survive page changes.
-The app's visible name is **Leuven Commute**; the internal package/application IDs
-stay unchanged so updating the app preserves saved parking data.
+> **Updating an existing install:** keep your existing `android/` and `ios/` folders, signing keys and application ID (`com.bikespot.bike_spot`). Changing the ID installs a separate app and your saved parking spot won't carry over.
 
-Train cards show scheduled times, expected times for delayed services, reported
-delay minutes, cancellations, transfer details and platform changes. Delays,
-changed platforms, cancellations and service alerts use a soft red background.
-Missing delay data is labelled unavailable rather than interpreted as on-time.
+Journey alerts need a small server and Firebase. See **[PUSH_SETUP.md](PUSH_SETUP.md)**. Without it, the Bike and Trains screens work normally.
 
-Tap **Follow this journey** to pin one connection. The app continues querying that
-connection's original route/date/time, including after departure. It matches the
-journey by its scheduled first/last service and time. The noon direction switch is
-paused while following. Tap **Stop following** to return to upcoming trains in the
-current time-based direction. Following is in memory for this session; a full app
-restart starts on Bike and resets the followed trip. It does not track your GPS.
+---
 
-If iRail stops returning the followed connection, its last known details are
-explicitly labelled with a warning, rather than silently selecting another train.
-If the journey is rescheduled enough to change its identity, this warning also
-appears. Following is a periodically updated journey view, not a live train map.
-The last update time and age remain visible. This is iRail data, not a direct feed
-from the NMBS app, and updates may differ or arrive later.
+## Using the app
 
-## Behavior
-- Before 12:00 in Europe/Brussels: Gent-Dampoort → Leuven.
-- At/after 12:00: Leuven → Gent-Dampoort. Resets to outbound at midnight.
-- Uses Belgian timezone data, including daylight saving, regardless of phone timezone.
-- Loads up to six connections from now and shows the nearest four upcoming ones.
-- Times are scheduled Belgian times with reported delays alongside them.
-- Tap a journey for expected times, services, transfer stations/platforms and alerts.
-- Cancelled connections remain clearly marked; already-departed trains are hidden.
-- Checks direction every 15 seconds while foregrounded and upon resume. Timetables
-  refresh automatically every two minutes, respecting longer server cache/retry periods.
-- Refresh is disabled only during requests; cache cooldowns show a message. No background polling.
-- Internet errors show an error; followed journeys retain clearly marked last known details.
-- Parking stays simple: P1/P2/P3, optional section/column number, optional photo, Save.
-  P2 remains the initial default. Changing parking area clears draft section/photo.
+The app opens on **Bike**. Swipe left or tap the tab to get to **Trains**.
 
-## Timetable source
-NMBS/SNCB connections are retrieved via the independent iRail API, not an official
-NMBS app or authenticated NMBS API. No API key is needed. Requests send the two
-station names and departure time; your parking section and photo are never sent.
-Data can be delayed or incomplete; consult station displays for last-minute changes.
-The API uses nl station names; disruption text may be Dutch.
+### Bike
 
-Documentation: https://docs.irail.be/
-Status: https://status.irail.be/
-The service sees your IP and the BikeSpot User-Agent. For public distribution,
-add your contact URL/email to the User-Agent in lib/trains.dart, following iRail's
-best practices. Do not increase polling aggressively.
+1. Pick **P1**, **P2** or **P3** (P2 is the default).
+2. Optionally enter the number on the nearest column, e.g. `24` or `B12`.
+3. Optionally take a photo, then tap **Save parking spot**.
 
-## Icon
-assets/app_icon.png is the bike-and-train launcher artwork, made with the built-in
-image generation tool. Prompt: minimal bold cream bicycle in front of a simple train
-symbol, forest-green background, lime accent, no text or company logos, central
-composition suitable for mobile icon masks. Launcher generation uses
-https://pub.dev/packages/flutter_launcher_icons.
+Switching to another parking area clears the column number and photo. Everything is stored only on your phone. There is no cloud sync, so uninstalling the app or clearing its data erases it.
 
-## Validation and limits
-Flutter/Dart were not installed in the creation environment. Flutter analysis,
-unit tests and native builds could not be run here. A live iRail request succeeded with six Gent-Dampoort → Leuven connections;
-the response fields were checked against the parser. End-to-end display on a phone
-has not been verified.
-Included tests cover summer/winter noon boundaries, midnight, DST, delay parsing,
-transfer cancellations and invalid responses, plus the existing parking storage tests.
-The setup script passed Python syntax checking; icon/configuration/source files
-were checked for consistency. Verify live departures, offline behavior, noon/resume,
-camera, saved parking and the new launcher icon on your phone.
+### Trains
 
-Supports the existing Android/iPhone project; this update does not add web or desktop
-runners. Parking has no cloud sync. Uninstalling or clearing app data can erase it.
-Do not uninstall simply to update the launcher icon.
+| Time (Belgian) | Direction |
+|---|---|
+| before 12:00 | Gent-Dampoort → Leuven |
+| from 12:00 | Leuven → Gent-Dampoort |
 
-Version 1.2 changes were structurally checked, but Flutter analysis and device tests still need to run locally.
+Belgian time and daylight saving are used regardless of your phone's time zone.
 
+- Shows the next **four** departures. Already-departed trains are hidden and cancelled ones stay visible, clearly marked.
+- Delays, changed platforms, cancellations and service alerts are highlighted in red. If no delay information is available, the app says so instead of showing the train as on time.
+- **Earlier / Later** browse other departures. **Now** goes back to live mode. The noon direction switch is paused while browsing.
+- Tap a train for the full trip: every leg, transfer times, platforms and alerts.
+- The list refreshes about once a minute while the app is open, or less often if iRail asks for that. Server errors (502/503/504) are retried after 15 seconds. The ↻ button refreshes manually.
 
-## Version 1.3: refresh, time browsing and trip screen
-- Refresh stays tappable except during an active request. It starts a request when
-  the server cache has expired, or explains how many seconds remain. It no longer
-  shares the automatic refresh timer. Automatic updates are every two minutes
-  (or longer if requested by the server). HTTP 429 Retry-After remains respected.
-- Earlier −1h / Later +1h move the departure search time by one hour. Previous
-  trains stay visible in browsing mode; Now restores upcoming trains. Browsing
-  keeps the current direction across noon until Now is selected. API coverage of
-  older dates is limited, so historical requests may return errors or no journeys.
-- Tap a journey card to open a separate details screen showing times, delays,
-  transfers, platforms, available intermediate stops and disruptions. Details
-  rebuild when the underlying train data updates. Follow pins the chosen journey.
-- No payment or bank-account connection is implemented. For actual tickets use the
-  official NMBS checkout or the NMBS service in KBC Mobile, which supports Train+.
-  No fare is hard-coded and no bank credentials are collected.
+### Following a journey
 
-Update the project files as described above, then run flutter analyze and flutter
- test before flutter run. Flutter is unavailable in the creation environment;
-these UI changes have been inspected but not compiled or tested on a device.
+Tap **Follow this journey** on a train. The first time, the app asks for your journey-alert server address and pairing key (see [PUSH_SETUP.md](PUSH_SETUP.md)).
+
+While following:
+
+- The server tracks the trip, including after departure and through transfers, and sends push alerts.
+- Faster or replacement connections appear as **Review alternative**. Nothing changes until you choose one.
+- **I missed a train** tells the server to search from that train's departure station. **Resume planned journey** undoes that.
+- **Stop following** ends monitoring.
+
+Tracking follows your chosen itinerary, not your GPS. Always check the station displays.
+
+---
+
+## Project structure
+
+```
+lib/
+  main.dart             app shell, Bike page
+  trains.dart           Trains page, iRail requests, journey timeline
+  journey_monitor.dart  push alerts and pairing with the backend
+  store.dart            local parking storage (parking.json)
+backend/                Cloudflare Worker that monitors followed journeys
+test/                   Flutter unit tests
+tool/                   setup scripts
+```
+
+Run the backend tests with `cd backend && npm install && npm test` (Node.js 22.13+).
+
+---
+
+## Data and privacy
+
+- Trains requests send only the two station names and a departure time to `api.irail.be`. Your parking details and photo never leave the phone.
+- iRail sees your IP address and the app's User-Agent (`LeuvenCommute/2.0`). If you distribute the app, add a contact URL or email to the User-Agent in `lib/trains.dart` ([iRail guidelines](https://docs.irail.be/)) and don't increase the polling rate.
+- Station names are requested in Dutch, so disruption messages may be in Dutch.
+- iRail status: <https://status.irail.be/>
+
+No tickets are sold in the app. Use the official NMBS/SNCB app or website.
+
+---
+
+## Launcher icon
+
+`assets/app_icon.png` (a cream bicycle in front of a train symbol on forest green) is turned into Android and iOS icons by [flutter_launcher_icons](https://pub.dev/packages/flutter_launcher_icons) during `tool/setup.py`. Rebuild the app after changing it, because hot reload doesn't update icons.
+
+See [CHANGELOG.md](CHANGELOG.md) for version history.
