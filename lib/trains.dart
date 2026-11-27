@@ -2,7 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'journey_monitor.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:timezone/timezone.dart' as tz;
 
 DateTime belgianTime(DateTime time) => tz.TZDateTime.from(time, tz.getLocation('Europe/Brussels'));
