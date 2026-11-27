@@ -12,31 +12,4 @@ class MainActivity : FlutterActivity() {
             getSystemService(android.app.NotificationManager::class.java).createNotificationChannel(channel)
         }
     }
-    override fun configureFlutterEngine(
-        flutterEngine: io.flutter.embedding.engine.FlutterEngine
-    ) {
-        super.configureFlutterEngine(flutterEngine)
-
-        io.flutter.plugin.common.MethodChannel(
-            flutterEngine.dartExecutor.binaryMessenger, "leuven/sncb"
-        ).setMethodCallHandler { call, result ->
-            if (call.method != "open") {
-                result.notImplemented()
-            } else {
-                try {
-                    val intent = packageManager.getLaunchIntentForPackage(
-                        "be.sncbnmbs.b2cmobapp"
-                    )
-                    if (intent == null) {
-                        result.error("missing", "Install the SNCB/NMBS app first.", null)
-                    } else {
-                        startActivity(intent)
-                        result.success(null)
-                    }
-                } catch (_: Exception) {
-                    result.error("launch", "Could not open SNCB/NMBS.", null)
-                }
-            }
-        }
-    }
 }

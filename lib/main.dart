@@ -84,9 +84,8 @@ class _CommutePagesState extends State<CommutePages> {
 class TrainsPage extends StatelessWidget {
   const TrainsPage({super.key});
   @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('Trains')),
-    body: const SafeArea(child: SingleChildScrollView(
+  Widget build(BuildContext context) => const Scaffold(
+    body: SafeArea(child: SingleChildScrollView(
       padding: EdgeInsets.all(16), child: TrainPanel())),
   );
 }
@@ -299,7 +298,6 @@ class _ParkingPageState extends State<ParkingPage> with AutomaticKeepAliveClient
                         child: ListView(
                           padding: const EdgeInsets.all(24),
                           children: [
-
                             const Icon(Icons.pedal_bike,
                                 size: 72, color: Color(0xFF184D3D)),
                             const SizedBox(height: 16),
@@ -345,7 +343,6 @@ class _ParkingPageState extends State<ParkingPage> with AutomaticKeepAliveClient
                               decoration: const InputDecoration(
                                 labelText: 'Section / column number',
                                 hintText: 'e.g. 24 or B12',
-                                helperText: 'Number shown on the nearest column (optional)',
                                 border: OutlineInputBorder(),
                                 counterText: '',
                               ),
@@ -398,12 +395,12 @@ class _ParkingPageState extends State<ParkingPage> with AutomaticKeepAliveClient
                               const SizedBox(height: 16),
                               const LinearProgressIndicator(),
                             ],
-                            const SizedBox(height: 12),
-                            Text(
-                              _dirty ? 'Changes not saved yet' : 'Parking saved on your phone · Trains need internet',
-                              textAlign: TextAlign.center,
-                              style: const TextStyle(fontSize: 12, color: Colors.black54),
-                            ),
+                            if (_dirty) ...[
+                              const SizedBox(height: 12),
+                              const Text('Changes not saved yet',
+                                  textAlign: TextAlign.center,
+                                  style: TextStyle(fontSize: 12, color: Colors.black54)),
+                            ],
                           ],
                         ),
                       ),

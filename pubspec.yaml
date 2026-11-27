@@ -1,5 +1,5 @@
 name: bike_spot
-description: An offline bike parking notebook for Leuven station.
+description: Bike parking notes and Gent-Dampoort <-> Leuven train times.
 publish_to: none
 version: 2.0.0+5
 environment:

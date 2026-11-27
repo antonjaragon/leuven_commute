@@ -45,6 +45,5 @@
             <action android:name="android.intent.action.PROCESS_TEXT"/>
             <data android:mimeType="text/plain"/>
         </intent>
-        <package android:name="be.sncbnmbs.b2cmobapp" />
     </queries>
 </manifest>
