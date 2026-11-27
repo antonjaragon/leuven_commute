@@ -1,6 +1,6 @@
 # Automatic journey following update
 
-This is an update for your existing Leuven Conmute project, not a standalone app.
+This is an update for your existing Leuven Commute project, not a standalone app.
 It includes four replacement source files and the backend regression tests.
 
 ## Install

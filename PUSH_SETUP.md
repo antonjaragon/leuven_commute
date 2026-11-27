@@ -1,4 +1,4 @@
-# Leuven Conmute: journey push alerts
+# Leuven Commute: journey push alerts
 
 This package contains the updated Flutter source, your existing bike features, the latest saved train-screen fixes, and a new personal Cloudflare Worker backend. It is source code, not an installed APK or an already deployed service.
 
@@ -101,7 +101,7 @@ flutter build apk --release
 
 Install `build/app/outputs/flutter-apk/app-release.apk` using your usual method and signing configuration. Open Trains → bell icon; enter the Worker HTTPS address and pairing key. Tap **Send test notification**. Test with the app in the foreground, background and with the screen locked before depending on alerts during a commute.
 
-For Samsung, check Settings → Apps → Leuven Conmute → Notifications → Journey alerts, including sound/pop-up settings. A push message does not guarantee that the phone lights its screen; Do Not Disturb and operating-system settings still apply. Force-stopping the app can prevent notifications until it is opened again.
+For Samsung, check Settings → Apps → Leuven Commute → Notifications → Journey alerts, including sound/pop-up settings. A push message does not guarantee that the phone lights its screen; Do Not Disturb and operating-system settings still apply. Force-stopping the app can prevent notifications until it is opened again.
 
 ## Implementation and limits
 

@@ -180,7 +180,7 @@ class _TrainPanelState extends State<TrainPanel> with WidgetsBindingObserver, Au
     try {
       final payload = await (() async {
         final request = await client.getUrl(uri);
-        request.headers.set(HttpHeaders.userAgentHeader, 'LeuvenConmute/2.0 (personal commute app)');
+        request.headers.set(HttpHeaders.userAgentHeader, 'LeuvenCommute/2.0 (personal commute app)');
         request.headers.set(HttpHeaders.acceptHeader, 'application/json');
         final response = await request.close();
         final cacheSeconds = int.tryParse(RegExp(r'max-age=(\d+)')
@@ -193,6 +193,11 @@ class _TrainPanelState extends State<TrainPanel> with WidgetsBindingObserver, Au
           _blockedUntil = DateTime.now().add(Duration(seconds: wait > 60 ? wait : 60));
           _nextRequest = _blockedUntil;
           throw const HttpException('Timetable service is busy. Please wait before refreshing.');
+        }
+        if (response.statusCode >= 500) {
+          // iRail is overloaded or timing out (502/503/504): these usually clear quickly.
+          _nextRequest = DateTime.now().add(const Duration(seconds: 15));
+          throw HttpException('Timetable service is slow right now (${response.statusCode}). Retrying automatically…');
         }
         if (response.statusCode != 200) throw HttpException('Timetable unavailable (${response.statusCode}). Try again shortly.');
         final body = await response.transform(utf8.decoder).join();

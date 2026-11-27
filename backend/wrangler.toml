@@ -8,4 +8,4 @@ binding = "DB"
 database_name = "leuven-journey-monitor"
 database_id = "4bebc51b-4e92-4e15-9f86-186c512c6f1a"
 [vars]
-IRAIL_USER_AGENT = "LeuvenConmute/2.0 (personal journey monitor; antonjaragon@gmail.com)"
+IRAIL_USER_AGENT = "LeuvenCommute/2.0 (personal journey monitor; antonjaragon@gmail.com)"
