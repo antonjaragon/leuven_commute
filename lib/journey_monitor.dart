@@ -18,6 +18,7 @@ class JourneyMonitor extends ChangeNotifier {
   bool _polling = false;
   final messages = StreamController<String>.broadcast();
   bool get configured => _url.isNotEmpty && _key.isNotEmpty;
+  String get serverHost => Uri.tryParse(_url)?.host ?? _url;
   Future<void> initialize() async {
     try {
       _url = await storage.read(key: 'monitor_url') ?? '';
@@ -107,6 +108,60 @@ class JourneyMonitor extends ChangeNotifier {
     await request('DELETE', '/journey'); state = null; notifyListeners();
   }
   Future<void> testPush() async { await request('POST', '/test-push', {'token': await deviceToken()}); }
+  /// Forgets the server and pairing key. Stops a followed journey first,
+  /// otherwise the old server would keep monitoring it.
+  Future<void> disconnect() async {
+    if (state != null) { try { await stop(); } catch (_) { /* server unreachable; forget it anyway */ } }
+    await storage.delete(key: 'monitor_url');
+    await storage.delete(key: 'monitor_key');
+    _url = ''; _key = ''; state = null; error = null;
+    notifyListeners();
+  }
+}
+
+/// Bell button: shows the alert status when paired, or the setup form when not.
+Future<void> showAlertSettings(BuildContext context) async {
+  final monitor = JourneyMonitor.instance;
+  if (!monitor.configured) return showAlertSetup(context);
+  final messenger = ScaffoldMessenger.of(context);
+  void say(String text) => messenger.showSnackBar(SnackBar(content: Text(text)));
+  final choice = await showModalBottomSheet<String>(context: context, showDragHandle: true, builder: (ctx) => SafeArea(
+    child: Column(mainAxisSize: MainAxisSize.min, children: [
+      ListTile(
+        leading: const Icon(Icons.notifications_active_outlined),
+        title: const Text('Journey alerts are on'),
+        subtitle: Text('Connected to ${monitor.serverHost}${monitor.error != null ? '\n${monitor.error}' : ''}'),
+      ),
+      const Divider(),
+      ListTile(leading: const Icon(Icons.send_outlined), title: const Text('Send test notification'),
+        onTap: () => Navigator.pop(ctx, 'test')),
+      ListTile(leading: const Icon(Icons.edit_outlined), title: const Text('Change server'),
+        onTap: () => Navigator.pop(ctx, 'change')),
+      ListTile(leading: const Icon(Icons.link_off), title: const Text('Disconnect'),
+        onTap: () => Navigator.pop(ctx, 'disconnect')),
+    ]),
+  ));
+  if (!context.mounted) return;
+  switch (choice) {
+    case 'test':
+      try { await monitor.testPush(); say('Test notification sent. It should arrive in a few seconds.'); }
+      catch (e) { say('Test failed: $e'); }
+    case 'change':
+      await showAlertSetup(context);
+    case 'disconnect':
+      final sure = await showDialog<bool>(context: context, builder: (ctx) => AlertDialog(
+        title: const Text('Disconnect journey alerts?'),
+        content: const Text('This stops following your current journey and forgets the server and pairing key on this phone.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Disconnect')),
+        ],
+      ));
+      if (sure == true) {
+        try { await monitor.disconnect(); say('Journey alerts disconnected.'); }
+        catch (e) { say('Could not disconnect: $e'); }
+      }
+  }
 }
 
 Future<void> showAlertSetup(BuildContext context) async {

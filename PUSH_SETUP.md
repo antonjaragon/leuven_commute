@@ -101,7 +101,7 @@ Install `build/app/outputs/flutter-apk/app-release.apk`. Then in the app:
 2. Enter the Worker address and pairing key, then tap **Connect**.
 3. Allow notifications when asked.
 
-To check that alerts arrive, follow a train and run `npx wrangler tail` in `backend/`. Look for `push_accepted` or `push_failed`. Test with the app open, in the background and with the screen locked before relying on it.
+The bell now shows as 🔔 (paired). Tap it again and choose **Send test notification** to check that alerts arrive. The same sheet has **Change server** and **Disconnect**. Test with the app open, in the background and with the screen locked before relying on it.
 
 **Samsung / battery savers:** check *Settings → Apps → Leuven Commute → Notifications → Journey alerts*. Do Not Disturb still applies, and force-stopping the app can block notifications until you open it again.
 

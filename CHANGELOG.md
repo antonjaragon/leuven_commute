@@ -9,9 +9,11 @@
 - After an iRail server error (502/503/504), the app retries after 15 seconds instead of waiting a minute or more.
 - A failed refresh keeps the last train list on screen instead of clearing it.
 
+**Added**
+- The 🔔 button shows whether journey alerts are paired. When paired it opens a sheet with **Send test notification**, **Change server** and **Disconnect**. Before, it always showed an empty setup form.
+
 **Removed**
 - The Flex-day button, the daily confirmation checkbox and the "Open SNCB" shortcut (including the Android code behind them).
-- The *Send test notification* button.
 
 **Fixed**
 - Malformed journey data from the monitor no longer crashes the Trains screen.

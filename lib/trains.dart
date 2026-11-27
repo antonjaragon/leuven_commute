@@ -238,7 +238,12 @@ class _TrainPanelState extends State<TrainPanel> with WidgetsBindingObserver, Au
   }
 
   void _monitorChanged() {
-    if (!mounted || !_monitor.configured) return;
+    if (!mounted) return;
+    if (!_monitor.configured) {
+      // Not paired (or just disconnected): nothing is being followed.
+      setState(() { _followed = null; _followWarning = null; });
+      return;
+    }
     setState(() {
       final state = _monitor.state;
       try {
@@ -348,7 +353,9 @@ class _TrainPanelState extends State<TrainPanel> with WidgetsBindingObserver, Au
       crossAxisAlignment: CrossAxisAlignment.start, children: [
         Row(children: [const Icon(Icons.train_outlined), const SizedBox(width: 8),
           const Expanded(child: Text('Next trains', style: TextStyle(fontSize: 21, fontWeight: FontWeight.bold))),
-          IconButton(tooltip: 'Journey alert setup', onPressed: () => showAlertSetup(context), icon: const Icon(Icons.notifications_outlined)),
+          IconButton(tooltip: _monitor.configured ? 'Journey alerts on' : 'Set up journey alerts',
+            onPressed: () => showAlertSettings(context),
+            icon: Icon(_monitor.configured ? Icons.notifications_active_outlined : Icons.notifications_off_outlined)),
           IconButton(tooltip: blocked ? 'Timetable service is busy, try again later' : 'Refresh trains',
             onPressed: _loading || blocked ? null : () => _refresh(button: true), icon: const Icon(Icons.refresh))]),
         Text(_outbound ? 'Gent-Dampoort → Leuven' : 'Leuven → Gent-Dampoort',
