@@ -1,0 +1,21 @@
+{
+    "flutter": {
+        "platforms": {
+            "android": {
+                "default": {
+                    "projectId": "leuven-commute",
+                    "appId": "1:549705897486:android:002340b93b365ffa798e5f",
+                    "fileOutput": "android/app/google-services.json"
+                }
+            },
+            "dart": {
+                "lib/firebase_options.dart": {
+                    "projectId": "leuven-commute",
+                    "configurations": {
+                        "android": "1:549705897486:android:002340b93b365ffa798e5f"
+                    }
+                }
+            }
+        }
+    }
+}

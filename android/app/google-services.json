@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "549705897486",
+    "project_id": "leuven-commute",
+    "storage_bucket": "leuven-commute.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:549705897486:android:002340b93b365ffa798e5f",
+        "android_client_info": {
+          "package_name": "com.bikespot.bike_spot"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyARtxBTY0pwMM1JWjA9S1bJqoQSutKCHDM"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

@@ -1,0 +1,11 @@
+name = "leuven-journey-monitor"
+main = "src/worker.mjs"
+compatibility_date = "2026-11-01"
+[triggers]
+crons = ["* * * * *"]
+[[d1_databases]]
+binding = "DB"
+database_name = "leuven-journey-monitor"
+database_id = "4bebc51b-4e92-4e15-9f86-186c512c6f1a"
+[vars]
+IRAIL_USER_AGENT = "LeuvenConmute/2.0 (personal journey monitor; antonjaragon@gmail.com)"

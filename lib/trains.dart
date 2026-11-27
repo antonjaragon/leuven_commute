@@ -1,8 +1,10 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'journey_monitor.dart';
 import 'package:flutter/material.dart';
 import 'package:timezone/timezone.dart' as tz;
+import 'package:flutter/services.dart';
 
 DateTime belgianTime(DateTime time) => tz.TZDateTime.from(time, tz.getLocation('Europe/Brussels'));
 bool outboundAt(DateTime time) => belgianTime(time).hour < 12;
@@ -43,6 +45,7 @@ class Journey {
     }
     return Journey(d, a, vias, alerts.toList());
   }
+  Map<String, dynamic> toJson() => {'departure': departure, 'arrival': arrival, 'vias': {'via': vias}};
   DateTime get expectedDeparture => timestamp(departure['time']).add(Duration(seconds: number(departure['delay'])));
   DateTime get expectedArrival => timestamp(arrival['time']).add(Duration(seconds: number(arrival['delay'])));
   bool get canceled => [departure, arrival, ...vias.expand((v) => [object(v['arrival']), object(v['departure'])])]
@@ -91,6 +94,9 @@ class TrainPanel extends StatefulWidget {
 class _TrainPanelState extends State<TrainPanel> with WidgetsBindingObserver, AutomaticKeepAliveClientMixin {
   @override
   bool get wantKeepAlive => true;
+  final _monitor = JourneyMonitor.instance;
+  bool _monitorBusy = false;
+  DateTime _monitorNext = DateTime.fromMillisecondsSinceEpoch(0);
   Journey? _followed;
   String? _followWarning;
   Timer? _timer;
@@ -106,10 +112,17 @@ class _TrainPanelState extends State<TrainPanel> with WidgetsBindingObserver, Au
   @override
   void initState() {
     super.initState();
+    _loadFlex();
     WidgetsBinding.instance.addObserver(this);
+    _monitor.addListener(_monitorChanged);
+    _monitorChanged();
     _refresh();
     _timer = Timer.periodic(const Duration(seconds: 15), (_) {
       if (!_foreground) return;
+      if (_monitor.configured && !DateTime.now().isBefore(_monitorNext)) {
+        _monitorNext = DateTime.now().add(const Duration(minutes: 1));
+        unawaited(_monitor.refresh());
+      }
       _syncDirection();
       if (!_loading && !DateTime.now().isBefore(_nextRequest)) _refresh();
       if (mounted) setState(() {});
@@ -130,10 +143,11 @@ class _TrainPanelState extends State<TrainPanel> with WidgetsBindingObserver, Au
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     _foreground = state == AppLifecycleState.resumed;
-    if (_foreground) { _syncDirection(); _refresh(); }
+    if (_foreground) { _syncDirection(); _refresh(); unawaited(_monitor.refresh()); unawaited(_monitor.syncToken()); }
   }
   @override
   void dispose() {
+    _monitor.removeListener(_monitorChanged);
     WidgetsBinding.instance.removeObserver(this);
     _timer?.cancel();
     _client?.close(force: true);
@@ -142,6 +156,7 @@ class _TrainPanelState extends State<TrainPanel> with WidgetsBindingObserver, Au
   // Automatic refreshes follow the schedule in _nextRequest. The refresh button and
   // earlier/later paging bypass that schedule, but always respect a server back-off.
   Future<void> _refresh({bool force = false, bool button = false}) async {
+    if (_monitor.configured && _followed != null) { _nextRequest = DateTime.now().add(const Duration(minutes: 1)); await _monitor.refresh(); return; }
     _syncDirection();
     final t = DateTime.now();
     if (_loading || t.isBefore(_blockedUntil)) return;
@@ -152,7 +167,7 @@ class _TrainPanelState extends State<TrainPanel> with WidgetsBindingObserver, Au
     final anchor = _anchor;
     final now = belgianTime(_followed != null ? timestamp(_followed!.departure['time']) : (anchor ?? DateTime.now()));
     String pad(int n) => n.toString().padLeft(2, '0');
-    final uri = Uri.https('api.irail.be', '/connections/', {
+    final uri = Uri.https('api.irail.be', '/v1/connections/', {
       'from': outbound ? 'Gent-Dampoort' : 'Leuven',
       'to': outbound ? 'Leuven' : 'Gent-Dampoort',
       'date': '${pad(now.day)}${pad(now.month)}${pad(now.year % 100)}',
@@ -167,7 +182,7 @@ class _TrainPanelState extends State<TrainPanel> with WidgetsBindingObserver, Au
     try {
       final payload = await (() async {
         final request = await client.getUrl(uri);
-        request.headers.set(HttpHeaders.userAgentHeader, 'LeuvenCommute/1.2 (personal commute app)');
+        request.headers.set(HttpHeaders.userAgentHeader, 'LeuvenConmute/1.2 (personal commute app)');
         request.headers.set(HttpHeaders.acceptHeader, 'application/json');
         final response = await request.close();
         final cacheSeconds = int.tryParse(RegExp(r'max-age=(\d+)')
@@ -220,6 +235,89 @@ class _TrainPanelState extends State<TrainPanel> with WidgetsBindingObserver, Au
     }
   }
 
+  void _monitorChanged() {
+    if (!mounted || !_monitor.configured) return;
+    setState(() {
+      final state = _monitor.state;
+      _followed = state == null ? null : Journey.fromJson(object(state['live'] ?? state['journey']));
+      final checked = number(state?['checkedAt']);
+      _updated = checked > 0 ? timestamp(checked) : null;
+      _followWarning = _monitor.error ?? state?['error']?.toString();
+      if (_followed != null && (_updated == null || DateTime.now().difference(_updated!).inMinutes >= 3)) {
+        _followWarning ??= 'Waiting for a fresh live update. Check station displays.';
+      }
+      if (_followed != null) _outbound = stationName(_followed!.arrival['station']).toLowerCase().contains('leuven');
+    });
+  }
+  Future<void> _action(Future<void> Function() action) async {
+    if (_monitorBusy) return;
+    setState(() => _monitorBusy = true);
+    try { await action(); }
+    catch (e) { if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.toString()))); }
+    finally { if (mounted) setState(() => _monitorBusy = false); }
+  }
+  Future<void> _follow(Journey j, {String? alternativeId}) async {
+    if (!_monitor.configured) await showAlertSetup(context);
+    if (!_monitor.configured) return;
+    await _action(() async {
+    await _monitor.follow(j.toJson(), alternativeId: alternativeId);
+
+    if (mounted &&
+        _day(j.expectedDeparture) == _day(DateTime.now()) &&
+        !_flexConfirmed) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: const Text('Remember to activate your Flex day before boarding.'),
+          duration: const Duration(seconds: 8),
+          action: SnackBarAction(label: 'Open SNCB', onPressed: _openSncb),
+        ),
+      );
+    }
+  });
+
+  }
+  Future<void> _reportMissedTrain() async {
+    if (_followed == null) return;
+    final journeyLegs = _followed!.legs;
+    final index = await showDialog<int>(context: context, builder: (ctx) => SimpleDialog(
+      title: const Text('Which train did you miss?'),
+      children: [for (var i = 0; i < journeyLegs.length; i++) SimpleDialogOption(
+        onPressed: () => Navigator.pop(ctx, i),
+        child: Text('${serviceName(journeyLegs[i].from)} from ${journeyLegs[i].fromName}'),
+      )],
+    ));
+    if (index != null && mounted) await _action(() => _monitor.setTracking('missed', index: index));
+  }
+
+  Widget _monitorControls() {
+    final state = _monitor.state;
+    if (state == null || _followed == null) return const SizedBox.shrink();
+    final alternatives = objects(state['alternatives']).where((a) => number(a['expires']) > DateTime.now().millisecondsSinceEpoch ~/ 1000).toList();
+    final stale = _updated == null || DateTime.now().difference(_updated!).inMinutes >= 3 || _monitor.error != null || state['journeyError'] != null;
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Text(state['arrived'] == true ? 'Arrived · Monitoring complete' : 'Push alerts on · Monitoring continues when the app is closed'),
+      if (state['arrived'] != true) ...[
+        const SizedBox(height: 8),
+        Text('${state['progress']?['message'] ?? 'Following your planned journey automatically.'}'),
+        TextButton.icon(
+          onPressed: _monitorBusy ? null : _reportMissedTrain,
+          icon: const Icon(Icons.edit_location_alt_outlined),
+          label: const Text('I missed a train'),
+        ),
+        if (state['trackingMode'] == 'missed') TextButton(
+          onPressed: _monitorBusy ? null : () => _action(() => _monitor.setTracking('auto')),
+          child: const Text('Resume planned journey'),
+        ),
+      ],
+      if (!stale) for (final a in alternatives) Card(child: Padding(padding: const EdgeInsets.all(12), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text('Alternative from ${a['station']}', style: const TextStyle(fontWeight: FontWeight.bold)),
+        Text('${clock(Journey.fromJson(object(a['journey'])).expectedDeparture)} → ${clock(Journey.fromJson(object(a['journey'])).expectedArrival)} · ${number(a['saving']) > 0 ? '${a['saving']} min earlier' : 'Replacement connection'}'),
+        OutlinedButton(onPressed: _monitorBusy ? null : () => showJourneyDetails(context, Journey.fromJson(object(a['journey'])),
+          () => _follow(Journey.fromJson(object(a['journey'])), alternativeId: '${a['id']}')), child: const Text('Review alternative')),
+      ]))),
+    ]);
+  }
+
   void _goTo(DateTime? anchor) {
     if (_followed != null || _loading || DateTime.now().isBefore(_blockedUntil)) return;
     setState(() { _anchor = anchor; _journeys = []; _updated = null; _error = null; });
@@ -250,6 +348,7 @@ class _TrainPanelState extends State<TrainPanel> with WidgetsBindingObserver, Au
       crossAxisAlignment: CrossAxisAlignment.start, children: [
         Row(children: [const Icon(Icons.train_outlined), const SizedBox(width: 8),
           const Expanded(child: Text('Next trains', style: TextStyle(fontSize: 21, fontWeight: FontWeight.bold))),
+          IconButton(tooltip: 'Journey alert setup', onPressed: () => showAlertSetup(context), icon: const Icon(Icons.notifications_outlined)),
           IconButton(tooltip: blocked ? 'Timetable service is busy, try again later' : 'Refresh trains',
             onPressed: _loading || blocked ? null : () => _refresh(button: true), icon: const Icon(Icons.refresh))]),
         Text(_outbound ? 'Gent-Dampoort → Leuven' : 'Leuven → Gent-Dampoort',
@@ -257,6 +356,18 @@ class _TrainPanelState extends State<TrainPanel> with WidgetsBindingObserver, Au
         Text(_followed != null ? 'Following your journey · Automatic direction switch paused'
             : _anchor != null ? 'Browsing other times · Automatic direction switch paused'
             : 'Swipe right for your bike · Direction switches at 12:00', style: const TextStyle(fontSize: 12)),
+        OutlinedButton.icon(
+          onPressed: _openSncb,
+          icon: const Icon(Icons.confirmation_number_outlined),
+          label: const Text('Open SNCB to activate Flex day'),
+        ),
+        CheckboxListTile(
+          contentPadding: EdgeInsets.zero,
+          title: const Text("I've activated today's travel day"),
+          subtitle: const Text('Your confirmation—not verified with SNCB.'),
+          value: _flexConfirmed,
+          onChanged: _flexReady ? (value) => _confirmFlex(value ?? false) : null,
+        ),
         if (_followed == null) Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
           TextButton.icon(onPressed: _loading || blocked ? null : () => _page(-1, upcoming),
             icon: const Icon(Icons.chevron_left), label: const Text('Earlier')),
@@ -265,7 +376,8 @@ class _TrainPanelState extends State<TrainPanel> with WidgetsBindingObserver, Au
             child: const Row(mainAxisSize: MainAxisSize.min, children: [Text('Later'), Icon(Icons.chevron_right)])),
         ]),
         const SizedBox(height: 4),
-        if (_loading) const LinearProgressIndicator(),
+        if (_loading || _monitorBusy) const LinearProgressIndicator(),
+        if (_monitor.configured) TextButton(onPressed: _monitorBusy ? null : () => _action(_monitor.testPush), child: const Text('Send test notification')),
         if (_error != null) Padding(padding: const EdgeInsets.symmetric(vertical: 12), child: Text(_error!)),
         if (_followed == null && !_loading && _error == null && upcoming.isEmpty) const Text('No upcoming journeys returned. Refresh shortly.'),
         if (_followed != null) ...[
@@ -275,21 +387,80 @@ class _TrainPanelState extends State<TrainPanel> with WidgetsBindingObserver, Au
             padding: const EdgeInsets.all(12), color: const Color(0xFFFCE8E6),
             child: Text(_followWarning!)),
           _JourneyTile(journey: _followed!, following: true),
-          TextButton(onPressed: _loading ? null : () {
-            setState(() { _followed = null; _followWarning = null; _journeys = []; });
-            _syncDirection();
-            _refresh(force: true);
-          }, child: const Text('Stop following')),
+          _monitorControls(),
+          TextButton(onPressed: _monitorBusy ? null : () => _action(() async {
+            await _monitor.stop();
+            _anchor = null; _syncDirection(); await _refresh(force: true);
+          }), child: const Text('Stop following')),
         ] else ...upcoming.map((j) => _JourneyTile(journey: j,
-          onFollow: _loading || j.canceled ? null : () {
-            setState(() { _followed = j; _followWarning = null; });
-          })),
+          onFollow: _loading || _monitorBusy || j.canceled ? null : () => _follow(j))),
         const SizedBox(height: 8),
         Text(_updated == null ? 'NMBS/SNCB connections via iRail' : 'Updated ${clock(_updated!)} · ${now.difference(_updated!).inSeconds}s ago · via iRail',
           style: const TextStyle(fontSize: 12, color: Colors.black54)),
         const Text('Live updates via iRail; may differ from NMBS. Check station displays.', style: TextStyle(fontSize: 12, color: Colors.black54)),
       ],
     )));
+  }
+
+  String? _flexDay;
+  bool _flexReady = false;
+
+  String _day(DateTime time) =>
+      belgianTime(time).toIso8601String().substring(0, 10);
+
+  bool get _flexConfirmed => _flexDay == _day(DateTime.now());
+
+  Future<void> _loadFlex() async {
+    String? saved;
+    try {
+      saved = await JourneyMonitor.storage.read(key: 'flex_day');
+    } catch (_) {
+      // Leave confirmation unchecked if it cannot be read.
+    }
+    if (mounted) {
+      setState(() {
+        _flexDay = saved;
+        _flexReady = true;
+      });
+    }
+  }
+
+  Future<void> _confirmFlex(bool checked) async {
+    final day = checked ? _day(DateTime.now()) : null;
+    setState(() => _flexReady = false);
+    try {
+      if (day == null) {
+        await JourneyMonitor.storage.delete(key: 'flex_day');
+      } else {
+        await JourneyMonitor.storage.write(key: 'flex_day', value: day);
+      }
+      if (mounted) setState(() => _flexDay = day);
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Could not save your confirmation.')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _flexReady = true);
+    }
+  }
+
+  Future<void> _openSncb() async {
+    try {
+      if (!Platform.isAndroid) {
+        throw UnsupportedError('Android only');
+      }
+      await const MethodChannel('leuven/sncb').invokeMethod<void>('open');
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Open the installed SNCB/NMBS app manually.'),
+          ),
+        );
+      }
+    }
   }
 }
 

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
@@ -7,11 +8,14 @@ import 'package:image_picker/image_picker.dart';
 import 'package:path_provider/path_provider.dart';
 
 import 'store.dart';
+import 'journey_monitor.dart';
 import 'trains.dart';
 import 'package:timezone/data/latest.dart' as tzdata;
 
-void main() {
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
   tzdata.initializeTimeZones();
+  await JourneyMonitor.instance.initialize();
   runApp(const BikeSpotApp());
 }
 
@@ -20,7 +24,7 @@ class BikeSpotApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => MaterialApp(
-        title: 'Leuven Commute',
+        title: 'Leuven Conmute',
         debugShowCheckedModeBanner: false,
         theme: ThemeData(
           useMaterial3: true,
@@ -39,8 +43,26 @@ class CommutePages extends StatefulWidget {
 class _CommutePagesState extends State<CommutePages> {
   final _pages = PageController();
   int _index = 0;
+  int _opens = 0;
+  StreamSubscription<String>? _alerts;
   @override
-  void dispose() { _pages.dispose(); super.dispose(); }
+  void initState() {
+    super.initState();
+    JourneyMonitor.instance.addListener(_notificationOpened);
+    _alerts = JourneyMonitor.instance.messages.stream.listen((message) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content: Text(message), duration: const Duration(seconds: 10),
+        action: SnackBarAction(label: 'View', onPressed: JourneyMonitor.instance.open)));
+    });
+    WidgetsBinding.instance.addPostFrameCallback((_) => _notificationOpened());
+  }
+  void _notificationOpened() {
+    if (!mounted || JourneyMonitor.instance.openRequests == _opens) return;
+    _opens = JourneyMonitor.instance.openRequests;
+    if (_pages.hasClients) _pages.jumpToPage(1);
+  }
+  @override
+  void dispose() { _alerts?.cancel(); JourneyMonitor.instance.removeListener(_notificationOpened); _pages.dispose(); super.dispose(); }
   @override
   Widget build(BuildContext context) => Scaffold(
     body: PageView(
@@ -255,7 +277,7 @@ class _ParkingPageState extends State<ParkingPage> with AutomaticKeepAliveClient
     super.build(context);
     return Scaffold(
         appBar: AppBar(
-          title: const Text('Leuven Commute'),
+          title: const Text('Leuven Conmute'),
           backgroundColor: Colors.transparent,
         ),
         body: SafeArea(

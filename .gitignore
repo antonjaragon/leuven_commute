@@ -120,3 +120,20 @@ app.*.symbols
 
 
 .DS_Store
+
+# Node / backend
+node_modules/
+.wrangler/
+.dev.vars
+.env
+.env.*
+npm-debug.log*
+
+# Firebase
+.firebase/
+firebase-debug.log
+
+# Temporary listing files
+git_status.txt
+untracked.txt
+summary.txt
